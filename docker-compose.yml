@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # host.docker.internal apunta al host de Windows/Mac desde dentro del
+      # contenedor: reusa el Ollama nativo ya instalado, sin bajar otra
+      # copia del modelo dentro de Docker. Si corres esto en Linux, cambia
+      # a la IP del host o agrega extra_hosts: ["host.docker.internal:host-gateway"].
+      LITGAP_OLLAMA_URL: http://host.docker.internal:11434
+    volumes:
+      - ./data:/app/data

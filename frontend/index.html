@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>litgap — literature graph &amp; gap detection</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="bg-field" aria-hidden="true"></div>
+
+  <header id="app-header">
+    <div class="brand">
+      <span class="brand-mark">◈</span>
+      <span class="brand-name">litgap</span>
+    </div>
+
+    <div class="run-switcher">
+      <button id="run-switcher-btn" class="ghost-btn" type="button">
+        <span id="run-switcher-label">No run loaded</span>
+        <span class="chevron">⌄</span>
+      </button>
+      <div id="run-switcher-menu" class="dropdown-panel" hidden>
+        <input type="text" id="run-search-input" placeholder="Filter runs..." />
+        <div id="run-list-menu"></div>
+        <button id="new-run-from-menu" class="primary-btn small" type="button">+ New search</button>
+      </div>
+    </div>
+
+    <div class="node-search" id="node-search" hidden>
+      <input type="text" id="node-search-input" placeholder="Find a paper in this graph..." autocomplete="off" />
+      <div id="node-search-results" class="dropdown-panel" hidden></div>
+    </div>
+
+    <div class="header-stats" id="header-stats" hidden>
+      <span class="stat"><strong id="stat-papers">0</strong>papers</span>
+      <span class="stat"><strong id="stat-edges">0</strong>edges</span>
+      <span class="stat"><strong id="stat-clusters">0</strong>clusters</span>
+      <span class="stat"><strong id="stat-gaps">0</strong>gaps</span>
+      <span class="stat corpus-health" id="stat-oa-wrap" title="Share of papers with a downloaded open-access PDF (vs. title/abstract only)">
+        <strong id="stat-oa">0%</strong>OA
+      </span>
+      <span class="stat corpus-health" id="stat-verified-wrap" title="Share of extracted limitation/future-work quotes mechanically verified against the source PDF" hidden>
+        <strong id="stat-verified">0%</strong>verified
+      </span>
+    </div>
+  </header>
+
+  <nav id="pipeline-stepper" hidden>
+    <button class="step" id="step-search" data-state="done" type="button" disabled>
+      <span class="step-icon">1</span><span class="step-label">Search corpus</span>
+    </button>
+    <span class="step-connector"></span>
+    <button class="step" id="step-analyze" data-state="pending" type="button">
+      <span class="step-icon">2</span><span class="step-label">Extract limitations</span>
+    </button>
+    <span class="step-connector"></span>
+    <button class="step" id="step-gaps" data-state="pending" type="button">
+      <span class="step-icon">3</span><span class="step-label">Detect gaps</span>
+    </button>
+    <span class="step-connector"></span>
+    <button class="step step-expand" id="step-expand" type="button">
+      <span class="step-icon">+</span><span class="step-label">Expand corpus</span>
+    </button>
+    <button class="step step-expand" id="step-upload" type="button">
+      <span class="step-icon">↑</span><span class="step-label">Upload PDF</span>
+    </button>
+  </nav>
+
+  <main id="app-main" hidden>
+    <aside id="left-panel">
+      <div class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="gaps" type="button"
+                role="tab" aria-selected="true" aria-controls="tabpanel-gaps" id="tab-gaps">Gaps</button>
+        <button class="tab-btn" data-tab="clusters" type="button"
+                role="tab" aria-selected="false" aria-controls="tabpanel-clusters" id="tab-clusters">Clusters</button>
+        <button class="tab-btn" data-tab="papers" type="button"
+                role="tab" aria-selected="false" aria-controls="tabpanel-papers" id="tab-papers">Papers</button>
+      </div>
+
+      <div class="tab-content active" data-tab-content="gaps"
+           role="tabpanel" id="tabpanel-gaps" aria-labelledby="tab-gaps">
+        <p class="hint" id="gaps-hint">
+          Run "Extract limitations" and then "Detect gaps" above to see
+          candidate research gaps here.
+        </p>
+        <button id="export-report-btn" class="ghost-btn small" type="button" disabled>
+          ⬇ Export report
+        </button>
+        <ul id="gaps-list"></ul>
+        <p class="scope-note">
+          Gap status is evaluated only within the analyzed corpus. External
+          work may address any gap shown here — use "Verify in literature"
+          on a gap to check.
+        </p>
+      </div>
+
+      <div class="tab-content" data-tab-content="clusters"
+           role="tabpanel" id="tabpanel-clusters" aria-labelledby="tab-clusters">
+        <p class="hint" id="clusters-hint">No clusters yet — create a run first.</p>
+        <ul id="clusters-list"></ul>
+      </div>
+
+      <div class="tab-content" data-tab-content="papers"
+           role="tabpanel" id="tabpanel-papers" aria-labelledby="tab-papers">
+        <input type="text" id="papers-filter" placeholder="Filter by title..." />
+        <div class="table-scroll">
+          <table id="papers-table">
+            <thead>
+              <tr>
+                <th data-sort="title">Title</th>
+                <th data-sort="year">Year</th>
+                <th data-sort="citation_count">Cites</th>
+                <th>OA</th>
+              </tr>
+            </thead>
+            <tbody id="papers-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </aside>
+
+    <section id="graph-container">
+      <div id="graph"></div>
+      <div id="graph-toolbar">
+        <button id="fit-view-btn" class="icon-btn" type="button" title="Fit view">⤢</button>
+        <label class="toggle"><input type="checkbox" id="toggle-similarity" checked /> Similarity edges</label>
+        <label class="toggle"><input type="checkbox" id="toggle-labels" /> Labels</label>
+      </div>
+      <div id="legend">
+        <span><i class="edge solid"></i> citation</span>
+        <span><i class="edge dashed"></i> similarity</span>
+        <span><i class="dot ring"></i> gap evidence</span>
+        <span><i class="dot resolver"></i> possible resolver</span>
+      </div>
+    </section>
+
+    <aside id="detail-panel">
+      <div id="detail-content">
+        <p class="hint">Click a node to inspect a paper.</p>
+      </div>
+    </aside>
+  </main>
+
+  <div id="landing">
+    <div class="landing-hero">
+      <div class="brand-mark large">◈</div>
+      <h1>litgap</h1>
+      <p class="tagline">Map a research field. Find what nobody has answered yet.</p>
+      <button id="landing-new-run-btn" class="primary-btn large" type="button">New search</button>
+    </div>
+    <div id="recent-runs-section">
+      <h2>Recent runs</h2>
+      <div id="recent-runs-grid"></div>
+      <p class="hint" id="recent-runs-empty">No runs yet — start your first search above.</p>
+    </div>
+  </div>
+
+  <dialog id="new-run-dialog">
+    <form id="new-run-form">
+      <h2>New search</h2>
+      <label>Topic
+        <input type="text" id="run-topic" required
+               placeholder="e.g. vision language models spatial grounding" />
+      </label>
+      <label>Max papers per source
+        <input type="number" id="run-limit" value="50" min="5" max="200" />
+      </label>
+      <label>Year from
+        <input type="number" id="run-year-from" placeholder="optional" />
+      </label>
+      <label class="toggle">
+        <input type="checkbox" id="run-oa-only" />
+        Open access only
+      </label>
+      <p class="hint">
+        Rate-limited by the upstream APIs; expect a few minutes for 50+
+        papers. You can cancel once it starts.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" id="new-run-cancel-btn">Cancel</button>
+        <button type="submit" class="primary-btn" id="run-submit">Start</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="expand-dialog">
+    <form id="expand-form">
+      <h2>Expand corpus</h2>
+      <p class="hint">
+        Search for more papers and merge them into the current run
+        (duplicates are detected automatically).
+      </p>
+      <label>Topic
+        <input type="text" id="expand-topic" required
+               placeholder="e.g. graph isomorphism networks" />
+      </label>
+      <label>Max papers per source
+        <input type="number" id="expand-limit" value="30" min="5" max="100" />
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="expand-cancel-btn">Cancel</button>
+        <button type="submit" class="primary-btn" id="expand-submit">Search &amp; add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="estimate-dialog">
+    <h2>Extract limitations</h2>
+    <p class="hint" id="estimate-body"></p>
+    <div class="dialog-actions">
+      <button type="button" id="estimate-cancel-btn">Cancel</button>
+      <button type="button" class="primary-btn" id="estimate-confirm-btn">Analyze</button>
+    </div>
+  </dialog>
+
+  <dialog id="upload-dialog">
+    <form id="upload-form">
+      <h2>Upload a PDF you have access to</h2>
+      <p class="hint">
+        For papers you have legitimate access to (e.g. institutional) that
+        aren't openly available.
+      </p>
+      <label>PDF file
+        <input type="file" id="upload-file" accept="application/pdf,.pdf" required />
+      </label>
+      <label>Title
+        <input type="text" id="upload-title" required placeholder="Paper title" />
+      </label>
+      <label>Year
+        <input type="number" id="upload-year" placeholder="optional" />
+      </label>
+      <label>Venue
+        <input type="text" id="upload-venue" placeholder="optional" />
+      </label>
+      <label>DOI
+        <input type="text" id="upload-doi" placeholder="optional" />
+      </label>
+      <label>arXiv ID
+        <input type="text" id="upload-arxiv" placeholder="optional" />
+      </label>
+      <p class="hint verify-scope-note">
+        This paper is marked "manually added" (not open access) so it stays
+        distinguishable from papers litgap discovered itself — including in
+        the exported report.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" id="upload-cancel-btn">Cancel</button>
+        <button type="submit" class="primary-btn" id="upload-submit">Upload &amp; add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="verify-dialog">
+    <div class="verify-header">
+      <h2>Verify against literature</h2>
+      <button type="button" id="verify-close-btn" class="icon-btn" aria-label="Close">×</button>
+    </div>
+    <p class="hint" id="verify-gap-title"></p>
+    <form id="verify-form">
+      <textarea id="verify-query" rows="2"></textarea>
+      <button type="submit" class="primary-btn">Search external literature</button>
+    </form>
+    <p class="hint verify-scope-note">
+      Results below come from outside the analyzed corpus. They can never
+      change this gap's in-corpus status automatically — review them and
+      decide whether to add any to the corpus and re-run detection.
+    </p>
+    <div id="verify-results"></div>
+    <div class="dialog-actions">
+      <span id="verify-selected-count" class="hint"></span>
+      <button type="button" id="verify-add-btn" class="primary-btn" disabled>Add selected to corpus</button>
+    </div>
+  </dialog>
+
+  <div id="job-overlay" hidden>
+    <div class="job-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="job-stage-text">Working...</p>
+      <button id="job-cancel-btn" class="ghost-btn" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <div id="toast-container" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/force-graph@1.47.1/dist/force-graph.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

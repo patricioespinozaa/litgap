@@ -1,0 +1,32 @@
+[project]
+name = "litgap"
+version = "0.1.0"
+description = "Mapeo de literatura cientifica con deteccion de vacios de investigacion"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.3",
+    "fastapi>=0.111",
+    "python-multipart>=0.0.9",
+    "uvicorn>=0.30",
+    "numpy>=1.26",
+    "scikit-learn>=1.4",
+    "sentence-transformers>=3.0",
+    "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+# Clustering por densidad (mas pesado; el default kmeans_auto no lo necesita).
+hdbscan = ["umap-learn>=0.5", "hdbscan>=0.8"]
+dev = ["pytest>=8.0", "ruff>=0.4"]
+
+[tool.setuptools.packages.find]
+include = ["backend*"]
+
+[tool.ruff]
+line-length = 100
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
